@@ -1,0 +1,43 @@
+name: Mirror verified installers
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing draft release tag with a matching checksums file
+        required: true
+        type: string
+permissions:
+  contents: write
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download and verify all five official packages
+        env:
+          TAG: ${{ inputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]]
+          mkdir packages
+          cp "checksums/$TAG.txt" packages/SHA256SUMS.txt
+          cd packages
+          for file in Postterra-Windows-x64.exe Postterra-Windows-arm64.exe Postterra-macOS-universal.dmg Postterra-macOS-universal.zip Postterra-Android.apk; do
+            curl --fail --show-error --silent --location --proto '=https' --retry 3 --output "$file" "https://postterra.net/download/files/$file"
+          done
+          test "$(wc -l < SHA256SUMS.txt)" -eq 5
+          sha256sum --check --strict SHA256SUMS.txt
+      - name: Attach verified files to the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
+          gh release upload "$TAG" packages/*.exe packages/*.dmg packages/*.zip packages/*.apk packages/SHA256SUMS.txt --clobber
