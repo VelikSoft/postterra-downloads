@@ -29,7 +29,7 @@ jobs:
           for file in Postterra-Windows-x64.exe Postterra-Windows-arm64.exe Postterra-macOS-universal.dmg Postterra-macOS-universal.zip Postterra-Android.apk; do
             curl --fail --show-error --silent --location --proto '=https' --retry 3 --output "$file" "https://postterra.net/download/files/$file"
           done
-          test "$(wc -l < SHA256SUMS.txt)" -eq 5
+          diff -u <(printf '%s\n' *.apk *.dmg *.exe *.zip | LC_ALL=C sort) <(cut -c67- SHA256SUMS.txt | LC_ALL=C sort)
           sha256sum --check --strict SHA256SUMS.txt
       - name: Attach verified files to the draft
         env:
